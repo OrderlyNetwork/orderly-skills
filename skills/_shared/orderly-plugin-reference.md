@@ -19,29 +19,35 @@ Use the **Marketplace API** rule everywhere the string identifies the plugin (CL
 
 ## Interceptor Targets
 
-Valid targets for `orderly-devkit create plugin --interceptor` and plugin interceptor registration.
+Known SDK runtime targets for plugin interceptor registration. The CLI selector is currently a convenience subset; check `orderly-devkit create plugin --help` for the targets accepted by the installed devkit version.
 
 | Target | UI surface |
 |--------|------------|
 | `Trading.Layout.Desktop` | Desktop trading shell |
 | `Trading.Layout.Mobile` | Mobile trading shell |
+| `Trading.Page` | Trading page root |
+| `Trading.SymbolInfoBar.Desktop` | Desktop symbol information bar |
+| `TradingView.Desktop` | Desktop TradingView chart |
 | `OrderBook.Desktop.Asks` | Ask side order book |
 | `OrderBook.Desktop.Bids` | Bid side order book |
-| `OrderBook.Desktop.MarkPrice` | Mark price row |
-| `Trading.PositionHeader` | Position header |
-| `Trading.DataList` | Positions / orders tables |
-| `Deposit.DepositForm` | Deposit form |
-| `Deposit.WithdrawForm` | Withdraw form |
-| `Account.AccountMenu` | Account menu |
-| `Layout.MainMenus` | Main navigation |
-| `Table.EmptyDataIdentifier` | Empty table state |
+| `Trading.DataList.Desktop.Tabs` | Desktop positions / orders tabs |
+| `Trading.DataList.Mobile.Tabs` | Mobile positions / orders tabs |
+| `Trading.OrderEntry.AdvancedSelect` | Advanced order type selector |
+| `Trading.OrderEntry.MobileTypeSelect` | Mobile order type selector |
+| `Trading.OrderEntry.Body` | Order entry form body |
 | `Trading.OrderEntry.TypeTabs` | Limit / Market / Advanced order type tabs |
 | `Trading.OrderEntry.BuySellSwitch` | Buy / Sell toggle area |
 | `Trading.OrderEntry.Available` | Available balance row |
 | `Trading.OrderEntry.QuantitySlider` | Quantity slider and Max buy/sell area |
 | `Trading.OrderEntry.SubmitSection` | Submit button + estimated liq price / slippage / fee area |
+| `Deposit.DepositForm` | Deposit form |
+| `Transfer.DepositAndWithdraw` | Deposit and withdraw tab container |
+| `Account.AccountMenu` | Desktop account menu |
+| `Account.MobileAccountMenu` | Mobile account menu |
+| `Layout.MainMenus` | Main navigation |
+| `Table.EmptyDataIdentifier` | Empty table state |
 
-Use the Inspector tool in dev mode to discover additional target paths. Keep this list in sync with `@orderly.network/cli` constants.
+Use the Inspector tool in dev mode to discover additional target paths. The SDK source registers these paths through `injectable`; the devkit's `INTERCEPTOR_TARGETS` list may lag behind newly added SDK targets or retain legacy paths, so verify the final target against the running SDK.
 
 ## Manifest Constraints
 

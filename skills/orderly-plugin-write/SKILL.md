@@ -20,7 +20,7 @@ Write plugin code after scaffolding. Covers architecture, interceptor strategies
 2. **Only SDK-Declared Injectable Targets Can Be Intercepted**
    - UI modifications use **interceptor pattern**, not traditional slots.
    - Use the **Inspector tool** to discover available target paths.
-   - Specify a **component path** (e.g., `Trading.OrderEntry.SubmitButton`) to intercept.
+   - Specify a **component path** (e.g., `Trading.OrderEntry.SubmitSection`) to intercept.
 
 3. **Docs-First with Orderly docs MCP server**
    - When writing plugin code, fetch API details from the **Orderly docs MCP server** first instead of guessing from memory.
@@ -33,7 +33,7 @@ Write plugin code after scaffolding. Covers architecture, interceptor strategies
 |------|-----------|-------------|-------------------|
 | **Widget** | UI component mounted to a specific anchor via interceptor | Declare `target` in interceptor, SDK auto-injects | PnL analyzer, quick close button, fee display, navigation bars |
 | **Page** | Complete page built with SDK UI & Hooks, routed by host | Host adds via its own router (React Router, Next.js, etc.) | Asset overview, order history, leaderboard, settings |
-| **Layout** | Trading page layout container (Desktop only) | Intercepts `Trading.Layout.Desktop` | Multi-column layout, sidebar, responsive toggle |
+| **Layout** | Trading page layout container | Built-in layout plugins intercept `Trading.Layout.Desktop`; the SDK also exposes `Trading.Layout.Mobile` for direct interception | Multi-column layout, sidebar, responsive toggle |
 
 ### Widget Details
 
@@ -48,11 +48,11 @@ Write plugin code after scaffolding. Covers architecture, interceptor strategies
 
 ### Layout Details
 
-- **Constraint**: Trading page only
+- **Constraint**: Trading page only. Built-in grid/split plugins currently target the desktop layout.
 - **Dual usage**:
   - **Via plugin**: `OrderlyPluginProvider` + `registerLayoutSplitPlugin()`
   - **Via host props**: `layoutStrategy={gridStrategy}` + `getInitialLayout={() => ...}` on `TradingPage`
-- **Built-in layouts**: `registerLayoutGridPlugin()` from `@orderly.network/layout-core`
+- **Built-in layouts**: `registerLayoutGridPlugin()` from `@orderly.network/layout-grid` (the strategy types themselves come from `@orderly.network/layout-core`)
 
 ## Plugin Structure
 
@@ -71,11 +71,10 @@ export function registerMyPlugin(options = {}) {
         { target: "...", component: (Original, props, api) => {...} },
       ],
 
-      setup: (api) => { /* event subscriptions */ },
+      setup: (api) => { /* idempotent non-UI setup */ },
 
-      onInitialize: () => { /* after code loads, before mounting */ },
-      onInstall: () => { /* first install */ },
       onError: (error) => { /* error handling */ },
+      onFallback: () => <div>Plugin unavailable</div>,
     });
   };
 }
@@ -93,13 +92,13 @@ Render additional UI alongside `Original`:
 
 ```typescript
 {
-  target: "Trading.OrderEntry.SubmitButton",
+  target: "Trading.OrderEntry.SubmitSection",
   component: (Original, props, api) => {
     const BalanceWarning = () => {
-      const { balance } = useAccount();
+      const { freeCollateral } = useCollateral();
       return (
         <div className="flex flex-col gap-2">
-          {balance < 100 && (
+          {freeCollateral < 100 && (
             <div className="text-red-500 text-sm">Insufficient balance</div>
           )}
           <Original {...props} />
@@ -136,18 +135,17 @@ Ignore `Original` and render custom component. Use with caution:
 
 ```typescript
 {
-  target: "Trading.OrderEntry.SubmitButton",
-  component: (Original, props, api) => {
-    const CustomSubmit = () => {
-      const { submit } = useOrderEntry();
-      return (
-        <button className="bg-green-500 text-white px-6 py-2 rounded" onClick={() => submit()}>
-          Execute Trade
-        </button>
-      );
-    };
-    return <CustomSubmit />;
-  },
+  target: "Trading.OrderEntry.SubmitSection",
+  component: (Original, props, api) => (
+    <button
+      type="button"
+      className="bg-green-500 text-white px-6 py-2 rounded"
+      disabled={!props.canTrade || props.isMutating}
+      onClick={props.onSubmit}
+    >
+      {props.buttonLabel}
+    </button>
+  ),
 }
 ```
 
@@ -162,8 +160,13 @@ Multiple plugins on the same target chain: `Interceptor A -> Interceptor B -> Or
 ```typescript
 component: (Original, props, api) => {
   const Wrapper = () => {
-    const { balance } = useAccount();
-    return <Original {...props} />;
+    const { freeCollateral } = useCollateral();
+    return (
+      <div>
+        <span>Available: {freeCollateral}</span>
+        <Original {...props} />
+      </div>
+    );
   };
   return <Wrapper />;
 }
@@ -173,23 +176,36 @@ component: (Original, props, api) => {
 
 ```typescript
 component: (Original, props, api) => {
-  const { balance } = useAccount(); // ❌ Breaks Rules of Hooks
-  return <div>{balance}</div>;
+  const { freeCollateral } = useCollateral(); // ❌ Breaks Rules of Hooks
+  return <div>{freeCollateral}</div>;
 }
 ```
 
-### Event Subscription (Non-UI Contexts)
+### Event Subscription
 
-In `setup()` or lifecycle hooks, use the injected `api` object:
+`OrderlyPluginProvider` does not currently consume a cleanup function returned by `setup`, and it may execute `setup` again when the resolved plugin list changes. Use `setup` only for idempotent non-UI work. For event subscriptions, prefer a wrapper component with `useEffect` cleanup and use `TrackerEventName` enum members.
 
 ```typescript
-setup: (api) => {
-  api.events.on("place_order_success", (data) => {
-    console.log("Order placed", data);
-  });
-  api.events.on("deposit_success", (data) => {
-    console.log("Deposit successful", data);
-  });
+import { useEffect } from "react";
+import { TrackerEventName } from "@orderly.network/types";
+
+component: (Original, props, api) => {
+  const Wrapper = () => {
+    useEffect(() => {
+      const handleOrderPlaced = (data: unknown) => {
+        console.log("Order placed", data);
+      };
+
+      api.events.on(TrackerEventName.placeOrderSuccess, handleOrderPlaced);
+      return () => {
+        api.events.off(TrackerEventName.placeOrderSuccess, handleOrderPlaced);
+      };
+    }, [api]);
+
+    return <Original {...props} />;
+  };
+
+  return <Wrapper />;
 }
 ```
 
@@ -199,6 +215,7 @@ setup: (api) => {
 
 ```typescript
 import { createInterceptor } from "@orderly.network/plugin-core";
+import "@orderly.network/ui"; // Loads Deposit.DepositForm props augmentation
 
 interceptors: [
   createInterceptor("Deposit.DepositForm", (Original, props, api) => {
@@ -225,29 +242,22 @@ const interceptor: PluginInterceptor<DepositFormProps> = {
 component: (Original, props: DepositFormProps, api) => { ... }
 ```
 
-## Lifecycle Hooks
+## Error Hooks and Lifecycle Status
 
 | Hook | Timing | Use Cases |
 |------|--------|-----------|
-| `onInitialize` | After code loads, before mounting | Initialize state, subscribe to events |
-| `onInstall` | First time installed | Check SDK version, validate environment |
+| `setup` | When the provider resolves the plugin | Idempotent non-UI setup only |
 | `onError` | When interceptor throws | Custom error logging |
 | `onFallback` | When fallback UI needed | Graceful degradation |
 
+`onInitialize` and `onInstall` are present in the current TypeScript descriptor for forward compatibility, but `OrderlyPluginProvider` does not invoke them yet. Do not rely on them for initialization, compatibility checks, or side effects; use `setup` or host-level checks instead.
+
 ```typescript
-onInitialize: () => {
-  console.log("Plugin initializing...");
-},
-
-onInstall: () => {
-  if (state?.orderlyVersion && !isVersionCompatible(state.orderlyVersion)) {
-    throw new Error("SDK version incompatible");
-  }
-},
-
 onError: (error: Error) => {
   console.error("Plugin error:", error);
 },
+
+onFallback: () => <div>Plugin unavailable</div>,
 ```
 
 ## Best Practices
@@ -281,7 +291,7 @@ Must match the **Marketplace API** wherever the plugin id appears (manifest `plu
 
 Do **not** treat `registerPlugin({ id })` as a separate camelCase-only rule — hyphenated ids are valid if they match the regex above.
 
-## Lifecycle Hooks (Full Example)
+## Registration Example
 
 ```typescript
 export default function registerMyPlugin(options?: { theme?: string }) {
@@ -291,24 +301,12 @@ export default function registerMyPlugin(options?: { theme?: string }) {
       name: "My Plugin",
       version: "1.0.0",
 
-      onInitialize: () => {
-        console.log("Plugin initializing...");
-      },
-
-      onInstall: () => {
-        // Validate SDK version
-        if (
-          state?.orderlyVersion &&
-          !isVersionCompatible(state.orderlyVersion)
-        ) {
-          throw new Error("SDK version incompatible");
-        }
-      },
-
       onError: (error: Error) => {
         console.error("Plugin error:", error);
         // Send to error tracking service
       },
+
+      onFallback: () => <div>Plugin unavailable</div>,
 
       interceptors: [
         /* ... */
@@ -320,7 +318,7 @@ export default function registerMyPlugin(options?: { theme?: string }) {
 }
 ```
 
-**Note**: `onMount`, `onUnmount`, `onDispose` are not yet implemented in `plugin-core`.
+**Note**: `onInitialize`, `onInstall`, `onMount`, `onUnmount`, and `onDispose` are not currently invoked by `plugin-core`.
 
 ## Testing
 

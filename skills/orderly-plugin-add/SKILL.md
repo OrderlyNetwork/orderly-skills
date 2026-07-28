@@ -18,12 +18,12 @@ Integrate an **existing plugin package** into an Orderly DEX / trading applicati
 
 ## Prerequisites
 
-- Host app uses `@orderly.network/app` (or equivalent) with **`OrderlyAppProvider`**.
+- Host app uses `@orderly.network/react-app` (or an equivalent wrapper) with **`OrderlyAppProvider`**.
 - Plugin package builds and lists `@orderly.network/plugin-core` (and peers) per its template.
 
 ### 0. Verify Environment
 
-- [ ] Project has `@orderly.network/app` installed
+- [ ] Project has `@orderly.network/react-app` installed
 - [ ] pnpm workspace configured (if local development)
 - [ ] Plugin package is built
 - [ ] You have the plugin ID or local plugin path
@@ -36,7 +36,7 @@ Integrate an **existing plugin package** into an Orderly DEX / trading applicati
 
 ```bash
 # Search for OrderlyAppProvider usage
-grep -r "OrderlyAppProvider" --include="*.tsx" --include="*.ts" src/
+rg "OrderlyAppProvider" src/ --glob "*.tsx" --glob "*.ts"
 ```
 
 Or use the Grep tool:
@@ -64,7 +64,7 @@ pnpm orderly-devkit view <pluginId>
 ```
 
 This returns the plugin's complete metadata, including:
-- Package name (`npm_package`)
+- Package name (`npmName`)
 - Version
 - `usagePrompt` — **Important** integration instructions, from the plugin author
 
@@ -85,22 +85,22 @@ After editing the manifest, run `pnpm install` from the workspace root.
 ### 4. Import registration function
 
 ```tsx
-import registerMyPlugin from "@orderly.network/your-plugin";
+import { registerOrderlyPlugin } from "@orderly.network/your-plugin";
 ```
 
-Prioritize using `usagePrompt` or `readme` to determine import path. If not available, check the plugin's `package.json` or `orderly-devkit view` output (`npm_package` field).
+Prioritize using `usagePrompt` or `readme` to determine the actual export name and import path. The current CLI template exports the named function `registerOrderlyPlugin`; if metadata is unavailable, inspect the plugin's `package.json`, built declarations, or `orderly-devkit view` output (`npmName` field).
 
 ### 5. **Core step**: Add plugin to OrderlyAppProvider's plugins array
 
 Open the `OrderlyAppProvider` file from step 1:
 
 ```tsx
-import { OrderlyAppProvider } from "@orderly.network/app";
+import { OrderlyAppProvider } from "@orderly.network/react-app";
 
 <OrderlyAppProvider
   brokerId="..."
   brokerName="..."
-  plugins={[registerMyPlugin(/* optional config */)]}
+  plugins={[registerOrderlyPlugin(/* optional config */)]}
 >
   {children}
 </OrderlyAppProvider>
@@ -109,7 +109,7 @@ import { OrderlyAppProvider } from "@orderly.network/app";
 If there are other plugins, merge them:
 
 ```tsx
-plugins={[...existingPlugins, registerMyPlugin()]}
+plugins={[...existingPlugins, registerOrderlyPlugin()]}
 ```
 
 ### 6. Verify
@@ -119,7 +119,7 @@ plugins={[...existingPlugins, registerMyPlugin()]}
 
 ```bash
 # Verify plugin is registered
-grep -r "registerMyPlugin" src/
+rg "registerOrderlyPlugin" src/
 ```
 
 ## Troubleshooting
