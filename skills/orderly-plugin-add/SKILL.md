@@ -5,7 +5,7 @@ description: Add / integrate / register an Orderly plugin into an Orderly SDK DE
 
 # Orderly plugin — add to DEX host
 
-Integrate an **existing plugin package** into an Orderly DEX / trading application.
+Integrate an **existing plugin package** into a DEX / trading application built with the Orderly SDK.
 
 ## Key points
 
